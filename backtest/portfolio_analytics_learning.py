@@ -1,0 +1,227 @@
+"""
+    Conventions: returns are simple per-period returns; `periods` is bars per year
+    (252 daily); rf is an ANNUAL rate; kurtosis is NON-excess (normal = 3).
+"""
+import numpy as np
+from numbers import Real
+
+TRADING_DAYS = 252 
+# ============================================================================
+# 1. Performance and drawdown
+# ============================================================================
+
+# TODO: Maximum drawdown and time under water.
+# Historical VaR and CVaR.
+# Skewness and kurtosis.
+# Worst rolling-period returns.
+# Performance under market stress.
+
+# check that the periods is a positive integer
+def _validate_periods(periods):
+    if isinstance(periods, bool) or not isinstance(periods, (int, np.integer)):
+        raise TypeError("Periods must be an integer")
+    
+    if periods <= 0:
+        raise ValueError("periods must be positive")
+    
+    
+def _validate_returns(r):
+    # TODO: support multiple dimensions
+    if r.ndim != 1:
+        raise ValueError("Returns must be a 1D array")
+    
+    # if r is empty
+    if r.size == 0: raise ValueError("Return array is empty")
+    
+    # if r has any non-finite values
+    if not np.isfinite(r).all(): 
+        raise ValueError("Return array contains non-finite values (NaN or inf)")
+    
+def _max_consecutive_true(mask):  # TODO: Thoroughly review
+    """Return the maximum length of contiguous True values in a 1D boolean array."""
+    if mask.size == 0 or not np.any(mask):
+        return 0
+
+    # Pad with False on both sides to detect transitions into/out of True runs
+    padded = np.concatenate(([False], mask, [False]))
+    changes = np.flatnonzero(padded[1:] != padded[:-1])
+    # Even indices are run starts, odd indices are run ends
+    # bc of initial padding, which false means no underwater
+    run_lengths = changes[1::2] - changes[::2]  # get run lengths
+    return int(np.max(run_lengths))
+
+def annualised_return(r, periods: int | np.integer = TRADING_DAYS) -> float:
+    # convert to numpy
+    r = np.asarray(r, dtype=np.float64)
+    
+    # validate periods & returns 
+    _validate_periods(periods)
+    _validate_returns(r)
+    
+    # if any r < -1.0
+    if (r < -1.0).any(): raise ValueError("Return array cannot have a loss exceeding 100%")
+    
+    # if there is any -1.0 returns 
+    if np.any(r == -1.0): return -1.0
+    
+    growth = np.prod(1.0 + r)
+    return float(growth ** (periods / len(r)) - 1.0)
+
+def annualised_vol(r, periods: int | np.integer = TRADING_DAYS) -> float:
+    r = np.asarray(r, dtype=np.float64)
+    
+    _validate_periods(periods)
+    _validate_returns(r)
+    
+    # additional check: must have >= 2 obs.
+    if len(r) < 2:
+        raise ValueError("Must have at least 2 observations")
+    
+    return float(np.std(r, ddof=1) * np.sqrt(periods))
+
+def sharpe(r, rf: float = 0.0, periods = TRADING_DAYS) -> float:
+    """Annualised sharpe. 
+    
+    Assumes rf is effective annual rate. (Not nominal)
+    Assumes returns are sufficiently uncorrelated for sqrt(periods)
+    annualisation.
+    Assumes constant mean and variance"""
+    r = np.asarray(r, np.float64)
+    
+    _validate_periods(periods)
+    _validate_returns(r)
+    
+    if len(r) < 2:
+            raise ValueError("Must have at least 2 observations")
+    
+    # convert rf into daily
+    if isinstance(rf, (bool, np.bool_)) or not isinstance(rf, Real):
+        raise TypeError("rf must be a numeric scalar")
+    
+    rf = float(rf)
+    if not np.isfinite(rf) or rf <= -1.0:
+        raise ValueError("rf must be finite and greater than -1")
+
+    # log1p(x) -> log(1 = x) | expm1(x) -> e^x - 1 => more numerically stable
+    rf_period = np.expm1(np.log1p(rf) / periods)
+    excess = r - rf_period
+
+    vol = excess.std(ddof=1)
+    if vol < 1e-12:
+        raise ValueError("Volatility at/near zero")
+
+    return float(excess.mean() / vol * np.sqrt(periods))
+
+def sortino(r, annual_mar = 0.0, periods = TRADING_DAYS) -> float:
+    """Sortino: assume MAR is an annual effective return; periods is 
+    the year convention. If there are no returns below the mar (i.e.,
+    downside deviation = 0.0), return an inf"""
+    r = np.asarray(r, np.float64)
+    _validate_periods(periods)
+    _validate_returns(r)
+    
+    if len(r) < 2:
+            raise ValueError("Must have at least 2 observations")
+    
+    if isinstance(annual_mar, (bool, np.bool_)) or not isinstance(annual_mar, Real):
+            raise TypeError("annual_mar must be a numeric scalar")
+        
+    annual_mar = float(annual_mar)
+    if not np.isfinite(annual_mar) or annual_mar <= -1.0:
+        raise ValueError("annual_mar must be finite and greater than -1")
+    
+    periodic_mar = np.expm1(np.log1p(annual_mar) / periods) 
+    
+    excess_return = r.mean() - periodic_mar
+    downside_deviation = np.sqrt(np.mean(np.minimum(r - periodic_mar, 0.0) ** 2)) 
+    
+    if downside_deviation == 0.0 and excess_return != 0.0:
+        return float('inf')
+    elif downside_deviation == 0.0 and excess_return == 0.0:
+        return float(np.nan)  # We will return a nan if 0/0 case.
+    
+    return excess_return * np.sqrt(periods) / downside_deviation
+
+def drawdown_stats(r):
+    """Return a dictionary of max drawdown as a negative fraction, 
+    longest underwater duration in bars, and full drawdown series."""
+    r = np.asarray(r, np.float64)
+    _validate_returns(r)
+    
+    # if any r < -1.0
+    if (r < -1.0).any(): 
+        raise ValueError("Return array cannot have a loss exceeding 100%")
+    
+    wealth = 1.
+    running_peak = 1.
+    max_drawdown = 0.
+    cur_drawdown_duration = 0
+    longest_underwater_duration = 0
+    drawdown_series = np.zeros(len(r))
+    
+    for i in range(len(r)):
+        wealth *= (1 + r[i])
+        
+        running_peak = max(running_peak, wealth)
+        cur_drawdown = (wealth / running_peak) - 1.
+        drawdown_series[i] = cur_drawdown
+        max_drawdown = min(max_drawdown, cur_drawdown)
+        
+        if wealth < running_peak:
+            cur_drawdown_duration += 1
+        else:
+            cur_drawdown_duration = 0
+        longest_underwater_duration = max(longest_underwater_duration, cur_drawdown_duration)
+        
+    return {
+        "max_drawdown": max_drawdown,
+        "longest_underwater_duration": longest_underwater_duration,
+        "drawdown_series": drawdown_series,
+    }
+    
+def vectorized_drawdown_stats(r):
+    r = np.asarray(r, np.float64)
+    _validate_returns(r)
+    
+    if (r < -1.0).any(): 
+        raise ValueError("Return array cannot have a loss exceeding 100%")
+    
+    wealth = np.cumprod(1.0 + r)
+    
+    running_peak = np.maximum.accumulate(np.maximum(1.0, wealth))
+    
+    drawdowns = wealth / running_peak - 1.0
+    max_drawdown = float(min(0.0, np.min(drawdowns)))
+    
+    underwater = wealth < running_peak
+    longest_underwater_duration = _max_consecutive_true(underwater)
+
+    return {
+        "max_drawdown": max_drawdown,
+        "longest_underwater_duration": longest_underwater_duration,
+        "drawdown_series": drawdowns,
+    }
+       
+        
+        
+    
+    
+# ============================================================================
+# 2. Is the Sharpe real? (inference, not just a point estimate)
+# ============================================================================
+
+# ============================================================================
+# 3. CAPM / single-factor regression
+# ============================================================================
+
+# ============================================================================
+# 4. Mean-variance optimisation (and why it misbehaves)
+# ============================================================================
+
+# ============================================================================
+# 5. Tail risk and volatility targeting
+# ============================================================================
+
+# ============================================================================
+# 6. Correlation structure
+# ============================================================================

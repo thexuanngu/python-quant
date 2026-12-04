@@ -14,3 +14,20 @@
 - Handle division by zero possibilities 
 - Bad data isn't just missing or not formatted correctly, but also NaNs, missing, or negative prices
 - Convert the pandas Series into numpy arrays (for safe integer-indexing)
+- **Estimation uncertainty**: asks how much confidence we should place in that observed growth rate.
+- **Forecasting**: asks what return we expect the strategy to generate in the future.
+- Sample period (i.e., dates) are also important to look out for
+- Overflow/Underflow possible with the returns (due to multiplication behaviour) -> work with log returns instead to mitigate issue -> log space improves **numerical stability** (vectorisation improves computational efficiency)
+- Volatility measures dispersion, NOT shape of return distribution (hence metrics like drawdown, skewness, kurtosis, and tail risk)
+- Sample VARIANCE is unbiased. By Jensen's, the sample STD is NOT unbiased (but only slighly biased)
+- Positive autocorrelation -> conventional annualised sharpe overstates (because denominator is larger)
+- Effective Annual Rate (EAR) -> Actual annual rate 
+    - Nominal Annual Rate: Quoted rate divided into periodic rates
+
+### Weaknesses of Sortino -> combines return measure with downside-risk measure
+- Threshold sensitivty (MAR)
+- Tail sensitivity -> downside deviation tells us the magnitude of the drawdown, but doesn't tell us the shape or the probability
+- Sample sensitivity -> a strategy with few observed losses can have an artificially high Sortino
+
+- Don't forget to use `np.expm1` and `np.log1p` for numerical stability in converting annual into periodic -> `daily = np.expm1(np.log1p(annual) / periods)`
+- Sortino: don't forget the 0/0 case

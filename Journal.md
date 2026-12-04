@@ -92,3 +92,43 @@ Checkable Exit List (Part 1.)
 [ ] Cost sensitivity (0 / 1 / 5 / 10 bps) and lag sensitivity (1 / 2 / 3 bars)
 [ ] Best and worst 10 trades read by hand, from the trade log
 [ ] One page covering the hypothesis, simplifications, findings and your strongest attack on your own result, using your existing log files
+
+# 19/11/2026
+
+VWAP: Volume Weighted Average Price -> $VWAP=\frac{\sum_i P_i V_i}{\sum_i V_i}$
+
+I've already finished v1 of my backtest engine. It works for just yfinance and 1 ticker. Now, I'm learning about the strategy/intuition part of it
+
+For a strategy report, you would probably want to report:
+1. Sample length (the longer the more reliable)
+2. Sample dates/period (i.e., was performance in one particular regime)
+3. Cumulative return
+4. Annualised volatility
+5. Max drawdown
+6. Transaction cost and fees
+7. Serial correlation
+8. Capacity (how much can I actually invest into this strategy before it starts moving the markets)
+
+3 Key Questions to ask oneself:
+1. Is this strategy attractive?
+2. Can I trust the evidence? (regime robustness, autocorrelation, multiple testing)
+3. Does it improve my portfolio? (correlation, marginal risk contribution, drawdown diversification, tail dependence)
+
+Important considerations for deciding on a strategy
+| Dimension | What I'd investigate | Why it matters |
+|---|---|---|
+|Distribution shape|	Skewness and kurtosis|	Detect asymmetry and unusually heavy tails|
+|Drawdown	|Maximum drawdown, duration, recovery time, time underwater|	Understand the investor's actual experience of losses|
+|Statistical reliability|	Sample size and sample period	|Determine whether the estimate is meaningful and representative|
+|Diversification|	Correlation, marginal contribution to portfolio risk|	Determine whether the strategy improves the existing portfolio|
+|Tail risk|	Historical VaR and CVaR|	Quantify losses in adverse scenarios
+|Serial dependence|	Return autocorrelation	|Understand persistence and whether conventional annualisation is valid
+|Robustness|	Out-of-sample performance, multiple testing, sensitivity analysis|Establish whether the apparent performance is genuine
+
+Additional metrics to consider before allocating to a strategy:
+expected return, covariance estimation uncertainty, liquidity, leverage, capacity and whether the correlation is stable.
+
+In practice, I'd want to see both historical and stressed covariance estimates before relying heavily on diversification.
+
+
+

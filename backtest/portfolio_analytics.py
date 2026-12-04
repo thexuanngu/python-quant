@@ -22,7 +22,6 @@ EULER_MASCHERONI = 0.5772156649015329
 # ============================================================================
 # 1. Performance and drawdown
 # ============================================================================
-#TODO: Understand and reimplement all of the methods. Current: 0/20
 def annualised_return(r, periods: int = TRADING_DAYS) -> float:
     """Geometric (compounded) annual return (CAGR). Arithmetic mean * periods overstates it."""
     r = np.asarray(r, dtype=float)

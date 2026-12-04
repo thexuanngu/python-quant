@@ -21,7 +21,7 @@ import pandas as pd
 from backtestConfig import BacktestConfig
 from backtestEngine import BacktestEngine
 from executionModule import ExecutionModule
-from portfolio_analytics import annualised_return, drawdown_stats, sharpe
+from backtest.portfolio_analytics import annualised_return, drawdown_stats, sharpe
 from portfolioModule import Portfolio
 from resultsModule import ResultsModule
 from strategyModule import SMA, Strategy, StrategyModule, TrendPullback
