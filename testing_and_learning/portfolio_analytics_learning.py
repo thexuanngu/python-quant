@@ -79,7 +79,7 @@ def annualised_vol(r, periods: int | np.integer = TRADING_DAYS) -> float:
     
     return float(np.std(r, ddof=1) * np.sqrt(periods))
 
-def sharpe(r, rf: float = 0.0, periods = TRADING_DAYS) -> float:
+def sharpe(r, rf: float = 0.0, periods: int | np.integer = TRADING_DAYS) -> float:
     """Annualised sharpe. 
     
     Assumes rf is effective annual rate. (Not nominal)
@@ -112,7 +112,7 @@ def sharpe(r, rf: float = 0.0, periods = TRADING_DAYS) -> float:
 
     return float(excess.mean() / vol * np.sqrt(periods))
 
-def sortino(r, annual_mar = 0.0, periods = TRADING_DAYS) -> float:
+def sortino(r, annual_mar = 0.0, periods: int | np.integer = TRADING_DAYS) -> float:
     """Sortino: assume MAR is an annual effective return; periods is 
     the year convention. If there are no returns below the mar (i.e.,
     downside deviation = 0.0), return an inf"""
@@ -179,7 +179,7 @@ def drawdown_stats(r):
         "drawdown_series": drawdown_series,
     }
     
-def vectorized_drawdown_stats(r):
+def vectorised_drawdown_stats(r):
     r = np.asarray(r, np.float64)
     _validate_returns(r)
     
@@ -201,10 +201,21 @@ def vectorized_drawdown_stats(r):
         "longest_underwater_duration": longest_underwater_duration,
         "drawdown_series": drawdowns,
     }
-       
-        
-        
+
+def calmar(r, periods: int | np.integer = TRADING_DAYS):  # TODO: consider external cash flows?
+    r = np.asarray(r, np.float64)
+    _validate_returns(r)
+    _validate_periods(periods)
+
+    # CAGR / max_drawdown (negative to make it positive)
+    cagr = annualised_return(r, periods)
+    max_drawdown = np.abs(vectorised_drawdown_stats(r)['max_drawdown'])
+
+    if max_drawdown == 0.0: # effectively 0
+        return float('inf') if cagr != 0.0 else float(np.nan)
     
+    return cagr / max_drawdown
+         
     
 # ============================================================================
 # 2. Is the Sharpe real? (inference, not just a point estimate)

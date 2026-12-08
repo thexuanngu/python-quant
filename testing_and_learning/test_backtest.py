@@ -18,13 +18,24 @@ from dataclasses import replace
 import numpy as np
 import pandas as pd
 
-from backtestConfig import BacktestConfig
-from backtestEngine import BacktestEngine
-from executionModule import ExecutionModule
+import sys
+from pathlib import Path
+
+\
+ROOT = Path(__file__).resolve().parent.parent
+BACKTEST_DIR = ROOT / "backtest"
+
+for path in (str(ROOT), str(BACKTEST_DIR)):
+    if path not in sys.path:
+        sys.path.insert(0, path)
+
+from backtest.backtestConfig import BacktestConfig
+from backtest.backtestEngine import BacktestEngine
+from backtest.executionModule import ExecutionModule
 from backtest.portfolio_analytics import annualised_return, drawdown_stats, sharpe
-from portfolioModule import Portfolio
-from resultsModule import ResultsModule
-from strategyModule import SMA, Strategy, StrategyModule, TrendPullback
+from backtest.portfolioModule import Portfolio
+from backtest.resultsModule import ResultsModule
+from backtest.strategyModule import SMA, Strategy, StrategyModule, TrendPullback
 
 CFG = BacktestConfig(start_date=date(2015, 1, 1), end_date=date(2026, 1, 1))
 

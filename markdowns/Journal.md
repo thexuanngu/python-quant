@@ -124,6 +124,7 @@ Important considerations for deciding on a strategy
 |Tail risk|	Historical VaR and CVaR|	Quantify losses in adverse scenarios
 |Serial dependence|	Return autocorrelation	|Understand persistence and whether conventional annualisation is valid
 |Robustness|	Out-of-sample performance, multiple testing, sensitivity analysis|Establish whether the apparent performance is genuine
+|Leverage|	Leverage, margine requirements, risk of forced liquidation|	Is it possible to hold the strategy through its worst period?|
 
 Additional metrics to consider before allocating to a strategy:
 expected return, covariance estimation uncertainty, liquidity, leverage, capacity and whether the correlation is stable.

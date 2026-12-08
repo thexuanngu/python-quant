@@ -11,7 +11,7 @@
 
 The following excerpt presents the system design of the backtest engine.
 
-![Current high-level system overview of base engine](image.png)
+![Current high-level system overview of base engine](BackTestDiagram.png)
 
 The graph depicts the various interactions of the `BacktestEngine` (BE) with its different 'modules'. Though not visibly apparent in the graph, the whole system is DAG-like because the BE can only run once the modules have been set up. For another visualisation, the BE is the orchestrator, and the various modules (i.e., `StrategyModule` (SM), `DataModule` (DM), `ExecutionModule` (EM) etc.) is the orchestra, each combining their unique parts to produce something the user can appreciate.
 

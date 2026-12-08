@@ -2,14 +2,25 @@ import numpy as np
 import pandas as pd
 from datetime import date
 
-from backtestConfig import BacktestConfig
-from dataModule import DataModule, DataSource, CachedData
-from executionModule import ExecutionModule
-from strategyModule import StrategyModule, SMA
-from resultsModule import ResultsModule
-from portfolio_analytics import sharpe, drawdown_stats
+import sys
+from pathlib import Path
 
-from backtestEngine import BacktestEngine
+\
+ROOT = Path(__file__).resolve().parent.parent
+BACKTEST_DIR = ROOT / "backtest"
+
+for path in (str(ROOT), str(BACKTEST_DIR)):
+    if path not in sys.path:
+        sys.path.insert(0, path)
+
+from backtest.backtestConfig import BacktestConfig
+from backtest.dataModule import DataModule, DataSource, CachedData
+from backtest.executionModule import ExecutionModule
+from backtest.strategyModule import StrategyModule, SMA
+from backtest.resultsModule import ResultsModule
+from backtest.portfolio_analytics import sharpe, drawdown_stats
+
+from backtest.backtestEngine import BacktestEngine
 
 def main():
     cfg = BacktestConfig(start_date=date(2015, 1, 1), end_date=date(2026, 1, 1))

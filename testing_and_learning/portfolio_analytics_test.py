@@ -1,6 +1,6 @@
 import numpy as np
 
-from portfolio_analytics_learning import *
+from testing_and_learning.portfolio_analytics_learning import *
 import unittest
 
 class TestAnnualisedReturn(unittest.TestCase):
@@ -283,6 +283,7 @@ class TestSortino(unittest.TestCase):
                     with self.assertRaises((TypeError, ValueError)):
                         sortino([0.01, 0.01], val)
                         
+
 class TestDrawdownStats(unittest.TestCase):
     def test_known_series(self):
         r = np.array([0.10, -0.05, 0.02, 0.05])
@@ -303,10 +304,10 @@ class TestDrawdownStats(unittest.TestCase):
         self.assertEqual(stats["max_drawdown"], 0.0)
         self.assertEqual(stats["longest_underwater_duration"], 0)
         
-    def test_vectorized(self):
+    def test_vectorised(self):
         r = np.array([0.10, -0.05, 0.02, 0.05])
         drawdowns = drawdown_stats(r)
-        vec_results = vectorized_drawdown_stats(r)
+        vec_results = vectorised_drawdown_stats(r)
         for k, v in drawdowns.items():
             if k == 'drawdown_series':
                 np.testing.assert_allclose(v, vec_results[k])
@@ -349,3 +350,53 @@ class TestDrawdownStats(unittest.TestCase):
             with self.subTest(bad=bad):
                 with self.assertRaises((TypeError, ValueError)):
                     drawdown_stats(bad)
+
+class TestCalmar(unittest.TestCase):
+    def test_known_series(self):
+        r = np.array([-0.4, 0.2, 0.8])
+        self.assertAlmostEqual(0.74, calmar(r, 3))
+
+    def test_known_negative_series(self):
+            r = np.array([0.4, -0.2, -0.8])
+            self.assertAlmostEqual(-0.776 / (0.84), calmar(r, 3))
+        
+    def test_zero_returns(self):
+        result = calmar([0, 0, 0])
+        self.assertTrue(np.isnan(result))
+    
+    def test_constant_returns(self):
+        np.isposinf(calmar([0.01, 0.01, 0.01]))
+        
+    def test_one_entry(self):  # possible (but not meaningful)
+        np.isposinf(calmar([0.05]))
+        
+    def test_empty(self):
+        with self.assertRaises(ValueError): 
+            calmar([])
+            
+    def test_non_finite(self):
+        for val in [np.inf, -np.inf, np.nan]:
+            with self.subTest(value=val):
+                with self.assertRaises(ValueError):
+                    calmar([0.01, val])
+    
+    def test_two_dimensional(self):
+        with self.assertRaises(ValueError): 
+            calmar([[0.01, 0.02]])
+            
+    def test_invalid_periods(self):
+        for periods in [0, -1]:
+            with self.subTest(periods=periods):
+                with self.assertRaises(ValueError):
+                    calmar([0.01, 0.02], periods)
+                             
+    def test_non_integer_periods(self):
+        for periods in [252.5, True, "252"]:
+            with self.subTest(periods=periods):
+                with self.assertRaises((TypeError, ValueError)):
+                    calmar([0.01, 0.02], periods)
+
+    def test_numpy_integer_periods(self):
+        result = calmar([0.01, 0.02], np.int64(252))
+        self.assertIsInstance(result, float)  
+    

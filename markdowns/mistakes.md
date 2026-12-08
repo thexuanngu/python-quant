@@ -31,3 +31,8 @@
 
 - Don't forget to use `np.expm1` and `np.log1p` for numerical stability in converting annual into periodic -> `daily = np.expm1(np.log1p(annual) / periods)`
 - Sortino: don't forget the 0/0 case
+
+### Calmar
+- Measures a ratio, not an amount of risk/return 
+- Highly dependent on measurement window (for beginning and end)
+- Don't forget to handle the 0/0 case
