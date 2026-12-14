@@ -1,6 +1,6 @@
 import numpy as np
 
-from testing_and_learning.portfolio_analytics_learning import *
+from portfolio_analytics_learning import *
 import unittest
 
 class TestAnnualisedReturn(unittest.TestCase):
