@@ -36,3 +36,22 @@
 - Measures a ratio, not an amount of risk/return 
 - Highly dependent on measurement window (for beginning and end)
 - Don't forget to handle the 0/0 case
+
+- `.pivot()` doesn't allow duplicates, whereas `.pivot_table()` does (assuming default of `agg_func('mean')`)
+
+- Abuse the `.resample` method to convert between daily to monthly (`ME`) (a temporary series can be created with 1 + ...)
+    - Reasons for monthly (aside from preference):
+        1. Investment horizon
+        2. Noise reduction (at cost of fewer observations)
+        3. Reporting and risk monitoring (i.e., many reports happen at month end)
+
+- Reasons missing data is bad:
+    1. Incorrect compounding (silently excluded -> over/under estimating)
+    2. Misalgined observations
+    3. Biased statistics (missingness may not be random)
+    4. Stale prices (`ffill`) (forward filling prices generates artificial zeros)
+
+- For monthly rebalancing: 
+    1. Calculate monthly compounded returns for each asset.
+    2. Multiply each month's asset returns by the portfolio weights at the beginning of that month.
+    3. Update the weights for the following month according to the rebalancing policy.
