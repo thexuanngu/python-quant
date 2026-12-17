@@ -55,3 +55,10 @@
     1. Calculate monthly compounded returns for each asset.
     2. Multiply each month's asset returns by the portfolio weights at the beginning of that month.
     3. Update the weights for the following month according to the rebalancing policy.
+
+- Regarding correlation:
+    - Rising correlation does not automatically mean you should sell. It may mean diversification benefits have deteriorated, so a portfolio manager might investigate: 
+        - reducing exposure, 
+        - changing weights, 
+        - or adding a hedge. 
+    The decision depends on expected returns, volatility, risk contribution, liquidity and transaction costs.
