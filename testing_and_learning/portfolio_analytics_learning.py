@@ -221,6 +221,8 @@ def calmar(r, periods: int | np.integer = TRADING_DAYS):  # TODO: consider exter
 # 2. Is the Sharpe real? (inference, not just a point estimate)
 # ============================================================================
 
+
+
 # ============================================================================
 # 3. CAPM / single-factor regression
 # ============================================================================

@@ -131,5 +131,17 @@ expected return, covariance estimation uncertainty, liquidity, leverage, capacit
 
 In practice, I'd want to see both historical and stressed covariance estimates before relying heavily on diversification.
 
+# 28/12/2026
+To compute the SE of Sharpe, we need to use the (alternative) form of the delta method. 
+
+Sharpe SE assumptions:
+1. IID Observations (no serial dependence)
+2. Stable distributions (structural breaks will mess up estimates)
+3. Finite fourth moment (formula depends on it)
+4. Adequate sample size (delta-method is asymptotic)
+5. Reliable skew/kurtosis estimates (higher moments are noisy, esp. with small samples)
+
+
+
 
 
