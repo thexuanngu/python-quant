@@ -141,7 +141,7 @@ Sharpe SE assumptions:
 4. Adequate sample size (delta-method is asymptotic)
 5. Reliable skew/kurtosis estimates (higher moments are noisy, esp. with small samples)
 
-
+Feel more comfortable interchanging between theoretical quantities and their respective estimators
 
 
 

@@ -62,3 +62,5 @@
         - changing weights, 
         - or adding a hedge. 
     The decision depends on expected returns, volatility, risk contribution, liquidity and transaction costs.
+
+The autocorrelation (in `sharpe_se`) affects the variance of the sample mean ESTIMATOR.

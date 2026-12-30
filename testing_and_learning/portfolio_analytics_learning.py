@@ -4,6 +4,7 @@
 """
 import numpy as np
 from numbers import Real
+from scipy import stats
 
 TRADING_DAYS = 252 
 # ============================================================================
@@ -50,6 +51,18 @@ def _max_consecutive_true(mask):  # TODO: Thoroughly review
     run_lengths = changes[1::2] - changes[::2]  # get run lengths
     return int(np.max(run_lengths))
 
+def _annual_to_periodic_rf(rf: float, periods) -> float:
+    if isinstance(rf, (bool, np.bool_)) or not isinstance(rf, Real):
+            raise TypeError("rf must be a numeric scalar")
+
+    rf = float(rf)
+    if not np.isfinite(rf) or rf <= -1.0:
+        raise ValueError("rf must be finite and greater than -1")
+
+    # log1p(x) -> log(1 + x) | expm1(x) -> e^x - 1 => more numerically stable
+    rf_period = np.expm1(np.log1p(rf) / periods)
+    return rf_period
+
 def annualised_return(r, periods: int | np.integer = TRADING_DAYS) -> float:
     # convert to numpy
     r = np.asarray(r, dtype=np.float64)
@@ -92,18 +105,10 @@ def sharpe(r, rf: float = 0.0, periods: int | np.integer = TRADING_DAYS) -> floa
     _validate_returns(r)
     
     if len(r) < 2:
-            raise ValueError("Must have at least 2 observations")
+        raise ValueError("Must have at least 2 observations")
     
     # convert rf into daily
-    if isinstance(rf, (bool, np.bool_)) or not isinstance(rf, Real):
-        raise TypeError("rf must be a numeric scalar")
-    
-    rf = float(rf)
-    if not np.isfinite(rf) or rf <= -1.0:
-        raise ValueError("rf must be finite and greater than -1")
-
-    # log1p(x) -> log(1 = x) | expm1(x) -> e^x - 1 => more numerically stable
-    rf_period = np.expm1(np.log1p(rf) / periods)
+    rf_period = _annual_to_periodic_rf(rf, periods)
     excess = r - rf_period
 
     vol = excess.std(ddof=1)
@@ -221,7 +226,71 @@ def calmar(r, periods: int | np.integer = TRADING_DAYS):  # TODO: consider exter
 # 2. Is the Sharpe real? (inference, not just a point estimate)
 # ============================================================================
 
+def sharpe_se(r, rf: float = 0.0, periods: int = 252) -> float:
+    """Std error of a PERIODIC (un-annualised) Sharpe (Delta method; Mertens 2002). With
+    skew=0, kurt=3 it reduces to the iid result sqrt((1 + SR^2/2)/(n-1)).
+    r: periodic returns
+    rf: annual risk-free rate
+    periods: number of return observations (bars) per year
+    """
+    # convert and validate returns
+    r = np.asarray(r, np.float64)
+    
+    _validate_returns(r)
+    _validate_periods(periods)
+    
+    if len(r) < 2:
+        raise ValueError("Must have at least 2 observations")
+    
+    vol = r.std(ddof=1)
+    if vol < 1e-12:  # numerical safeguard
+        raise ValueError("Volatility at/near zero")
 
+    rf_period = _annual_to_periodic_rf(rf, periods)  # remember that periods needs to be validated
+    excess = r - rf_period
+
+    # terms
+    skew = stats.skew(excess)  # skew and kurtosis unchanged by subtracting rf_period
+    if not np.isfinite(skew): raise ValueError("Skew is not finite")
+    
+    kurtosis = stats.kurtosis(excess, fisher=False)  # We use Pearson, not Fisher kurtosis
+    if not np.isfinite(kurtosis): raise ValueError("Kurtosis is not finite")
+    
+    periodic_sharpe = excess.mean() / vol  # periodic sharpe with 0 rf rate
+
+    # result
+    numerator = 1 - skew * periodic_sharpe + ((kurtosis - 1.) / 4) * periodic_sharpe ** 2
+    # in the future: clip small negative numbers to 0 (floating point imprecision)
+    if numerator < 0: raise ValueError("Negative in square root not allowed")
+    
+    return float(np.sqrt(numerator / (len(r) - 1)))
+
+def probabilistic_sharpe(r, benchmark_sr = 0.0, rf: float = 0.0, periods = 252, ):
+    """
+    P(true periodic Sharpe > benchmark), correcting for sample length,
+    skew and fat tails (Bailey & Lopez de Prado).
+       
+    Estimate the probability/confidence that the true periodic Sharpe 
+    exceeds a specified periodic benchmark, using the PSR approximation.
+
+    r: Raw per-period returns.
+    rf: Annual effective risk-free rate.
+    benchmark_sr: Periodic benchmark Sharpe ratio.
+    """
+    r = np.asarray(r, dtype=float)
+
+    if not np.isfinite(benchmark_sr):
+        raise ValueError("Benchmark Sharpe must be finite")
+    
+    se = sharpe_se(r, rf=rf, periods=periods)  # can already handle validation and such
+
+    
+    # no additional validation checks are needed
+    rf_period = _annual_to_periodic_rf(rf, periods)
+    excess = r - rf_period
+
+    periodic_sr = excess.mean() / excess.std(ddof=1)
+    return float(stats.norm.cdf((periodic_sr - benchmark_sr) / se))
 
 # ============================================================================
 # 3. CAPM / single-factor regression

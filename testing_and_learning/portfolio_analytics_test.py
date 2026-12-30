@@ -399,4 +399,5 @@ class TestCalmar(unittest.TestCase):
     def test_numpy_integer_periods(self):
         result = calmar([0.01, 0.02], np.int64(252))
         self.assertIsInstance(result, float)  
+
     
