@@ -157,6 +157,11 @@ Feel more comfortable interchanging between theoretical quantities and their res
         - Makes the result more sensitive to which historical regimes and blocks happen to be sampled.
     - With blocks that are too short, we destroy meaningful dependence. With blocks that are too long, we have relatively few blocks to recombine, and the bootstrap distribution may be poorly estimated.
 
-
+# 31/12/2026
+|       Choice | What it controls	|                                                  Main limitation | 
+|-------------:|---:|-----------------------------------------------------------------:|
+|`block_size`	 | How much local dependence is retained	|Too short loses dependence; too long reduces resampling diversity | 
+|      `n_boot`	 | Monte Carlo precision of estimated quantiles	|                   More samples cannot fix a bad resampling model | 
+|       `alpha`	 | Width/confidence level of the interval	|                    Extreme quantiles are less reliably estimated | 
 
 

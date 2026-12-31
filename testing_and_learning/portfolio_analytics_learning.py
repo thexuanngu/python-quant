@@ -18,18 +18,22 @@ TRADING_DAYS = 252
 # Performance under market stress.
 
 # check that the periods is a positive integer
-def _validate_periods(periods):
-    if isinstance(periods, bool) or not isinstance(periods, (int, np.integer)):
+def _validate_periods(periods):  # TODO: Rename to 'validate positive int' or similar
+    if isinstance(periods, (bool, np.bool_)) or not isinstance(periods, (int, np.integer)):
         raise TypeError("Periods must be an integer")
     
     if periods <= 0:
         raise ValueError("periods must be positive")
     
-    
-def _validate_returns(r):
+
+# TODO: make a 'validate sample length' or something
+def _validate_returns(r, ndim: int | None = None):
     # TODO: support multiple dimensions
-    if r.ndim != 1:
-        raise ValueError("Returns must be a 1D array")
+    if r.ndim == 0:
+        raise ValueError("Returns must be at least a 1D array")
+
+    if ndim is not None and r.ndim != ndim:
+        raise ValueError(f"Returns must be a {ndim}D array, got {r.ndim}D")
     
     # if r is empty
     if r.size == 0: raise ValueError("Return array is empty")
@@ -92,7 +96,7 @@ def annualised_vol(r, periods: int | np.integer = TRADING_DAYS) -> float:
     
     return float(np.std(r, ddof=1) * np.sqrt(periods))
 
-def sharpe(r, rf: float = 0.0, periods: int | np.integer = TRADING_DAYS) -> float:
+def sharpe(r, rf: float = 0.0, periods: int | np.integer = TRADING_DAYS, axis: int = -1) -> float:
     """Annualised sharpe. 
     
     Assumes rf is effective annual rate. (Not nominal)
@@ -100,22 +104,26 @@ def sharpe(r, rf: float = 0.0, periods: int | np.integer = TRADING_DAYS) -> floa
     annualisation.
     Assumes constant mean and variance"""
     r = np.asarray(r, np.float64)
+
+    # TODO: Handle invalid axis argument
     
     _validate_periods(periods)
     _validate_returns(r)
     
-    if len(r) < 2:
+    if r.ndim == 0 or r.shape[axis] < 2:
         raise ValueError("Must have at least 2 observations")
     
     # convert rf into daily
     rf_period = _annual_to_periodic_rf(rf, periods)
     excess = r - rf_period
 
-    vol = excess.std(ddof=1)
-    if vol < 1e-12:
+    vol = excess.std(ddof=1,axis=axis)
+    if np.any(vol < 1e-12):  # We will reject the entire sample if even one batch has low vol
         raise ValueError("Volatility at/near zero")
 
-    return float(excess.mean() / vol * np.sqrt(periods))
+    result = excess.mean(axis=axis) / vol * np.sqrt(periods)
+
+    return float(result) if result.ndim == 0 else result
 
 def sortino(r, annual_mar = 0.0, periods: int | np.integer = TRADING_DAYS) -> float:
     """Sortino: assume MAR is an annual effective return; periods is 
@@ -321,13 +329,56 @@ def deflated_sharpe(r, sr_trials_var, n_trials: int, rf: float = 0.0, periods = 
 
     return probabilistic_sharpe(r, benchmark_sr=sr_0, rf=rf, periods=periods)
 
-def bootstrap_sharpe_ci():
+def bootstrap_sharpe_ci(r, block_size: int = 20, n_boot: int = 2000, alpha: float = 0.05,
+                        rf: float = 0.0, periods: int = 252, seed: int = 0):
     """
     Given an observed SR, how uncertain should we be about its value? What range of SR
     is consistent with the data?
     Estimate the sampling distribution empirically (via repeatedly resampling observed returns)
     (Block bootstrapping)
+    The sharpe inside is ANNUALIZED sharpe
+    (Also assumes the observed 1D return series is sufficiently representative of the process to be studied.
+
+    r: Raw per-period returns. (1D)
+    block_size: number of observations to consider as block
+    n_boot: number of bootstrapping runs to consider
+    alpha: confidence level
+    rf: ANNUALIZED risk-free rate
+    periods: number of return observations (bars) per year
+    seed: random seed
     """
+
+    r = np.asarray(r, np.float64)
+    _validate_returns(r, 1)
+    if len(r) < 2:
+        raise ValueError("At least 2 observations are required")
+
+
+    # use _validate_periods for n_boot and block_size -> allow the user to input 1
+    _validate_periods(block_size)
+    if block_size > len(r):
+        raise ValueError("block_size cannot exceed number of observations")
+
+    _validate_periods(n_boot)
+    if n_boot < 2:
+        raise ValueError("n_boot must be at least 2")
+
+    if isinstance(alpha, (bool, np.bool_)) or not isinstance(alpha, Real):
+        raise TypeError("alpha must be a numeric scalar")
+
+    if not 0 < alpha < 1:
+        raise ValueError("alpha must be between 0 and 1")
+
+    rng = np.random.default_rng(seed)
+    n = len(r)
+    n_blocks = np.ceil(n / block_size).astype(int)
+    block_starts = rng.integers(0, n, size=(n_boot, n_blocks))
+    idxs = ((block_starts[:, :, np.newaxis] + np.arange(block_size)) % n).reshape(n_boot, -1)[:, :n]
+    boot_returns = r[idxs]  # shape: (n_boot, n)
+    srs = sharpe(boot_returns, rf=rf, periods=periods, axis=-1)
+    lo, hi = np.quantile(srs, [alpha / 2, 1 - alpha / 2])
+    return float(lo), float(hi)
+
 
 # ============================================================================
 # 3. CAPM / single-factor regression
