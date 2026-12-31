@@ -365,10 +365,10 @@ class TestCalmar(unittest.TestCase):
         self.assertTrue(np.isnan(result))
     
     def test_constant_returns(self):
-        np.isposinf(calmar([0.01, 0.01, 0.01]))
+       self.assertTrue(np.isposinf(calmar([0.01, 0.01, 0.01])))
         
     def test_one_entry(self):  # possible (but not meaningful)
-        np.isposinf(calmar([0.05]))
+        self.assertTrue(np.isposinf(calmar([0.05])))
         
     def test_empty(self):
         with self.assertRaises(ValueError): 
@@ -399,5 +399,173 @@ class TestCalmar(unittest.TestCase):
     def test_numpy_integer_periods(self):
         result = calmar([0.01, 0.02], np.int64(252))
         self.assertIsInstance(result, float)  
+
+class TestSharpeSE(unittest.TestCase):
+
+    def setUp(self):
+        # Six observations: zero skew, Pearson kurtosis exactly 3.
+        self.r = np.array([-0.01, 0.0, 0.0, 0.0, 0.0, 0.01])
+
+    def test_gaussian_special_case(self):
+        # SR = 0, skew = 0, kurtosis = 3.
+        # Therefore SE = sqrt(1 / (n - 1)).
+        expected = 1 / np.sqrt(len(self.r) - 1)
+
+        self.assertAlmostEqual(
+            sharpe_se(self.r),
+            expected,
+            places=12
+        )
+
+    def test_annual_risk_free_conversion(self):
+        rf = 0.05
+        periods = 252
+
+        rf_period = np.expm1(np.log1p(rf) / periods)
+        excess = self.r - rf_period
+
+        sr = excess.mean() / excess.std(ddof=1)
+        expected = np.sqrt(
+            (1 + sr**2 / 2) / (len(excess) - 1)
+        )
+
+        result = sharpe_se(self.r, rf=rf, periods=periods)
+
+        self.assertAlmostEqual(result, expected, places=12)
+
+    def test_insufficient_observations(self):
+        with self.assertRaises(ValueError):
+            sharpe_se([0.01])
+
+    def test_zero_volatility(self):
+        with self.assertRaises(ValueError):
+            sharpe_se([0.01, 0.01, 0.01])
+
+    def test_invalid_returns(self):
+        invalid_inputs = [
+            [],
+            [[0.01, 0.02]],
+            [0.01, np.nan],
+            [0.01, np.inf]
+        ]
+
+        for r in invalid_inputs:
+            with self.subTest(r=r):
+                with self.assertRaises(ValueError):
+                    sharpe_se(r)
+
+    def test_invalid_periods(self):
+        for periods in [0, -1, 252.5, True]:
+            with self.subTest(periods=periods):
+                with self.assertRaises((TypeError, ValueError)):
+                    sharpe_se(self.r, periods=periods)
+
+
+class TestProbabilisticSharpe(unittest.TestCase):
+
+    def setUp(self):
+        self.r = np.array([-0.01, 0.0, 0.0, 0.0, 0.0, 0.01])
+
+    def test_zero_sharpe_zero_benchmark(self):
+        # Estimated Sharpe = 0, so PSR = Phi(0) = 0.5.
+        result = probabilistic_sharpe(self.r, benchmark_sr=0.0)
+
+        self.assertAlmostEqual(result, 0.5, places=12)
+
+    def test_higher_benchmark_reduces_psr(self):
+        psr_zero = probabilistic_sharpe(self.r, benchmark_sr=0.0)
+        psr_positive = probabilistic_sharpe(self.r, benchmark_sr=0.01)
+
+        self.assertLess(psr_positive, psr_zero)
+
+    def test_psr_uses_sharpe_se(self):
+        # Check the composition of the two functions independently.
+        sr = self.r.mean() / self.r.std(ddof=1)
+        se = sharpe_se(self.r)
+
+        expected = stats.norm.cdf((sr - 0.01) / se)
+        result = probabilistic_sharpe(self.r, benchmark_sr=0.01)
+
+        self.assertAlmostEqual(result, expected, places=12)
+
+    def test_non_finite_benchmark(self):
+        for benchmark in [np.nan, np.inf, -np.inf]:
+            with self.subTest(benchmark=benchmark):
+                with self.assertRaises(ValueError):
+                    probabilistic_sharpe(self.r, benchmark_sr=benchmark)
+
+
+class TestDeflatedSharpe(unittest.TestCase):
+
+    def setUp(self):
+        # Positive estimated Sharpe, so increasing the selection
+        # adjustment should reduce the resulting DSR.
+        self.r = np.array([0.01, 0.02, -0.005, 0.015, 0.025, 0.005])
+
+    def test_known_composition(self):
+        n_trials = 20
+        sr_trials_var = 0.04
+
+        gamma = np.euler_gamma
+        expected_benchmark = np.sqrt(sr_trials_var) * (
+            (1 - gamma) * stats.norm.ppf(1 - 1 / n_trials)
+            + gamma * stats.norm.ppf(1 - 1 / (np.e * n_trials))
+        )
+
+        expected = probabilistic_sharpe(
+            self.r,
+            benchmark_sr=expected_benchmark
+        )
+
+        result = deflated_sharpe(
+            self.r,
+            sr_trials_var=sr_trials_var,
+            n_trials=n_trials
+        )
+
+        self.assertAlmostEqual(result, expected, places=12)
+
+    def test_more_trials_reduce_dsr(self):
+        dsr_10 = deflated_sharpe(
+            self.r, sr_trials_var=0.04, n_trials=10
+        )
+        dsr_100 = deflated_sharpe(
+            self.r, sr_trials_var=0.04, n_trials=100
+        )
+
+        self.assertLess(dsr_100, dsr_10)
+
+    def test_zero_trial_variance(self):
+        # With zero dispersion, the selection-adjusted benchmark is zero.
+        expected = probabilistic_sharpe(self.r, benchmark_sr=0.0)
+
+        result = deflated_sharpe(
+            self.r, sr_trials_var=0.0, n_trials=20
+        )
+
+        self.assertAlmostEqual(result, expected, places=12)
+
+    def test_invalid_n_trials(self):
+        for n_trials in [0, 1, -5]:
+            with self.subTest(n_trials=n_trials):
+                with self.assertRaises(ValueError):
+                    deflated_sharpe(
+                        self.r, sr_trials_var=0.04, n_trials=n_trials
+                    )
+
+        for n_trials in [2.5, True, "20"]:
+            with self.subTest(n_trials=n_trials):
+                with self.assertRaises(TypeError):
+                    deflated_sharpe(
+                        self.r, sr_trials_var=0.04, n_trials=n_trials
+                    )
+
+    def test_invalid_trial_variance(self):
+        for variance in [-0.01, np.nan, np.inf, -np.inf]:
+            with self.subTest(variance=variance):
+                with self.assertRaises(ValueError):
+                    deflated_sharpe(
+                        self.r, sr_trials_var=variance, n_trials=20
+                    )
 
     

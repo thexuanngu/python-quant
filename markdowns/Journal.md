@@ -143,5 +143,20 @@ Sharpe SE assumptions:
 
 Feel more comfortable interchanging between theoretical quantities and their respective estimators
 
+# 30/12/2026
+- PSR: How strong is the evidence that this strategy's Sharpe exceeds a given benchmark?
+- DSR: How strong is the evidence after accounting for the fact that we selected the strategy from many trials -> It is an adjustment under assumptions
+- Financial returns often exhibit: Regime changes, volatility clustering, serial dependence
+- In bootstrap resampling, sampling with replacement avoids the sample being essentially a permutation of the original data, instead allowing the samples to have different statistics (like mean, skew, variance etc.). Since we're still sampling from the same distribution, this should still give us some more insight.
+    - For financial returns, IID resampling would destroy the 'temporal dependence structure' of the data
+    - Reminder that the autocorrelation is more pronounced in squared/absolute returns
+    - Increasing block length:
+        - Preserves longer stretches of temporal dependence.
+        - Reduces the number of effectively independent blocks in each resample.
+        - Can increase the variability of the bootstrap estimate.
+        - Makes the result more sensitive to which historical regimes and blocks happen to be sampled.
+    - With blocks that are too short, we destroy meaningful dependence. With blocks that are too long, we have relatively few blocks to recombine, and the bootstrap distribution may be poorly estimated.
+
+
 
 

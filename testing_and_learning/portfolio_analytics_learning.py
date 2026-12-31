@@ -265,7 +265,7 @@ def sharpe_se(r, rf: float = 0.0, periods: int = 252) -> float:
     
     return float(np.sqrt(numerator / (len(r) - 1)))
 
-def probabilistic_sharpe(r, benchmark_sr = 0.0, rf: float = 0.0, periods = 252, ):
+def probabilistic_sharpe(r, benchmark_sr = 0.0, rf: float = 0.0, periods = 252):
     """
     P(true periodic Sharpe > benchmark), correcting for sample length,
     skew and fat tails (Bailey & Lopez de Prado).
@@ -276,6 +276,7 @@ def probabilistic_sharpe(r, benchmark_sr = 0.0, rf: float = 0.0, periods = 252, 
     r: Raw per-period returns.
     rf: Annual effective risk-free rate.
     benchmark_sr: Periodic benchmark Sharpe ratio.
+    periods: number of return observations (bars) per year
     """
     r = np.asarray(r, dtype=float)
 
@@ -291,6 +292,42 @@ def probabilistic_sharpe(r, benchmark_sr = 0.0, rf: float = 0.0, periods = 252, 
 
     periodic_sr = excess.mean() / excess.std(ddof=1)
     return float(stats.norm.cdf((periodic_sr - benchmark_sr) / se))
+
+def deflated_sharpe(r, sr_trials_var, n_trials: int, rf: float = 0.0, periods = 252):
+    """
+    Deflated Sharpe Ratio (DSR) aims to address the shortcoming that arises
+    from selecting the strategy with the best PERIODIC SR out of a sample of strategies.
+    r: (raw) PERIODIC returns 
+    n_trials: number of trials/strategies
+    sr_trials_var: variance of the resulting PERIODIC SRs
+    rf: annual risk free rate
+    periods: number of return observations (bars) per year
+
+    (Formula assumes independent trials)
+    """
+    if isinstance(n_trials, bool) or not isinstance(n_trials, (int, np.integer)):
+        raise TypeError("n_trials must be an integer")
+    
+    if n_trials < 2:
+        raise ValueError("n_trials must be >= 2")
+
+    if isinstance(sr_trials_var, (bool, np.bool_)) or not isinstance(sr_trials_var, Real):
+        raise TypeError("sr_trials_var must be a numeric scalar")
+
+    if not np.isfinite(sr_trials_var) or sr_trials_var < 0:
+        raise ValueError("sr_trials_var must be finite and non-negative")
+
+    sr_0 = np.sqrt(sr_trials_var) * ((1 - np.euler_gamma) * stats.norm.ppf(1 - 1/n_trials) + np.euler_gamma * stats.norm.ppf(1 - 1 / (np.e * n_trials)))
+
+    return probabilistic_sharpe(r, benchmark_sr=sr_0, rf=rf, periods=periods)
+
+def bootstrap_sharpe_ci():
+    """
+    Given an observed SR, how uncertain should we be about its value? What range of SR
+    is consistent with the data?
+    Estimate the sampling distribution empirically (via repeatedly resampling observed returns)
+    (Block bootstrapping)
+    """
 
 # ============================================================================
 # 3. CAPM / single-factor regression
