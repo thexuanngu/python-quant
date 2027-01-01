@@ -24,7 +24,6 @@ def _validate_periods(periods):  # TODO: Rename to 'validate positive int' or si
     
     if periods <= 0:
         raise ValueError("periods must be positive")
-    
 
 # TODO: make a 'validate sample length' or something
 def _validate_returns(r, ndim: int | None = None):
@@ -293,7 +292,6 @@ def probabilistic_sharpe(r, benchmark_sr = 0.0, rf: float = 0.0, periods = 252):
     
     se = sharpe_se(r, rf=rf, periods=periods)  # can already handle validation and such
 
-    
     # no additional validation checks are needed
     rf_period = _annual_to_periodic_rf(rf, periods)
     excess = r - rf_period
@@ -301,7 +299,7 @@ def probabilistic_sharpe(r, benchmark_sr = 0.0, rf: float = 0.0, periods = 252):
     periodic_sr = excess.mean() / excess.std(ddof=1)
     return float(stats.norm.cdf((periodic_sr - benchmark_sr) / se))
 
-def deflated_sharpe(r, sr_trials_var, n_trials: int, rf: float = 0.0, periods = 252):
+def deflated_sharpe(r, sr_trials_var: float, n_trials: int, rf: float = 0.0, periods = 252):
     """
     Deflated Sharpe Ratio (DSR) aims to address the shortcoming that arises
     from selecting the strategy with the best PERIODIC SR out of a sample of strategies.
@@ -386,7 +384,7 @@ def bootstrap_sharpe_ci(r, block_size: int = 20, n_boot: int = 2000, alpha: floa
 
 def capm(asset_returns, market_returns, rf: float = 0.0, periods: int = 252):
     """
-    CAPM regression. 
+    CAPM regression. Accept multi-dimensional asset_returns, but ensure the number of cols matches market returns
     asset_returns: PERIODIC returns of the portfolio(s)
     market_returns: PERIODIC returns of the market (must be 1D)
     rf: ANNUAL risk-free rate
@@ -401,14 +399,42 @@ def capm(asset_returns, market_returns, rf: float = 0.0, periods: int = 252):
     """
 
     # Validation    
-    _validate_returns(asset_returns)
-    _validate_returns(market_returns)
-    
-    # Market returns 
-
-
+    _validate_periods(periods)
     rf_period = _annual_to_periodic_rf(rf, periods)
 
+    asset_returns, market_returns = np.asarray(asset_returns, np.float64), np.asarray(market_returns, np.float64)
+    
+    _validate_returns(asset_returns)
+    _validate_returns(market_returns, 1)
+
+    if market_returns.ndim != 1:
+        raise ValueError("Market returns must be a 1D array")
+
+    if (asset_returns.ndim == 1 and len(asset_returns) != len(market_returns)) or asset_returns.shape[1] != len(market_returns):
+        raise ValueError("The two arrays of returns must have the same length / number of observations")
+    
+    excess_market_returns = market_returns - rf_period
+    if np.std(excess_market_returns, ddof=1):
+        raise ValueError("Market has 0 variance, which is unrealistic")
+    excess_asset_returns = asset_returns - rf_period
+
+    # center both arrays along the time axis
+    Y = excess_asset_returns - excess_asset_returns.mean(axis=1)   # shape: (n, m)
+    x = excess_market_returns - excess_market_returns.mean()         # shape: (n,)
+
+    # compute the (m,) covariance vector via dot product
+    cov_with_market = (Y @ x) / (Y.shape[1] - 1) 
+
+    beta = cov_with_market / np.var(excess_market_returns, ddof=1, axis=1)
+    alpha = excess_asset_returns.mean(axis=1) - beta * np.mean(excess_market_returns)
+
+    return {
+        "alpha" : alpha,
+        "beta" : beta,
+        "r_squared": np.sum((excess_asset_returns - alpha - beta @ x) ** 2),
+        "residual_vol" : np.var(excess_asset_returns) - beta ** 2 * np.var(excess_market_returns),
+        "n_obs" : len(market_returns)
+    }
 
 # ============================================================================
 # 4. Mean-variance optimisation (and why it misbehaves)
