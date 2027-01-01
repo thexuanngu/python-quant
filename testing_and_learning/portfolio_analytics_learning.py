@@ -384,6 +384,32 @@ def bootstrap_sharpe_ci(r, block_size: int = 20, n_boot: int = 2000, alpha: floa
 # 3. CAPM / single-factor regression
 # ============================================================================
 
+def capm(asset_returns, market_returns, rf: float = 0.0, periods: int = 252):
+    """
+    CAPM regression. 
+    asset_returns: PERIODIC returns of the portfolio(s)
+    market_returns: PERIODIC returns of the market (must be 1D)
+    rf: ANNUAL risk-free rate
+    periods: number of trading observations
+
+    returns a dict with:
+    alpha:
+    beta:
+    r_squared:
+    residual_vol:
+    n_obs:
+    """
+
+    # Validation    
+    _validate_returns(asset_returns)
+    _validate_returns(market_returns)
+    
+    # Market returns 
+
+
+    rf_period = _annual_to_periodic_rf(rf, periods)
+
+
 # ============================================================================
 # 4. Mean-variance optimisation (and why it misbehaves)
 # ============================================================================

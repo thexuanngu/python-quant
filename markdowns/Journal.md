@@ -164,4 +164,12 @@ Feel more comfortable interchanging between theoretical quantities and their res
 |      `n_boot`	 | Monte Carlo precision of estimated quantiles	|                   More samples cannot fix a bad resampling model | 
 |       `alpha`	 | Width/confidence level of the interval	|                    Extreme quantiles are less reliably estimated | 
 
+# 1/1/2027
+- CAPM $\alpha$: The average excess return UNexplained by the market captured by the model
+    - Doesn't necessarily represent skill: could be luck, omitted risk factors, data mining, or estimation error
+- CAPM $\beta$: Sensitivity of the strategy to the market
+- CAPM $\epsilon$: Regression residual (unexplained part of the model)
+- Systematic risk: exposure to market movements (beta)
+- Idiosyncratic risk: return variation unexplained by market factors (residual variance)
+
 
