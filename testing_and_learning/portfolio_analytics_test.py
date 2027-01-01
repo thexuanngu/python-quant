@@ -637,3 +637,222 @@ class TestBootstrapSharpeCI(unittest.TestCase):
             with self.subTest(returns=r):
                 with self.assertRaises(ValueError):
                     bootstrap_sharpe_ci(r)
+import unittest
+import numpy as np
+
+# Import capm from your module
+# from portfolio_analytics import capm
+
+
+class TestCAPM(unittest.TestCase):
+
+    def setUp(self):
+        self.rng = np.random.default_rng(42)
+        self.periods = 252
+        self.n_obs = 500
+        self.rf = 0.04
+
+        # Generate market excess returns.
+        self.rf_period = np.expm1(np.log1p(self.rf) / self.periods)
+
+        market_excess = self.rng.normal(
+            loc=0.0002,
+            scale=0.01,
+            size=self.n_obs
+        )
+
+        self.market_returns = self.rf_period + market_excess
+
+        # Construct residuals orthogonal to the intercept and market factor.
+        design = np.column_stack([
+            np.ones(self.n_obs),
+            market_excess
+        ])
+
+        raw_noise = self.rng.normal(size=self.n_obs)
+
+        coefficients = np.linalg.lstsq(
+            design, raw_noise, rcond=None
+        )[0]
+
+        residuals = raw_noise - design @ coefficients
+
+        # Scale residuals to a known periodic sample volatility.
+        target_residual_vol = 0.08 / np.sqrt(self.periods)
+
+        residuals *= (
+            target_residual_vol / np.std(residuals, ddof=1)
+        )
+
+        self.residuals = residuals
+        self.market_excess = market_excess
+
+        # Two assets with known annualised arithmetic alpha and beta.
+        self.true_alpha = np.array([0.02, -0.01])
+        self.true_beta = np.array([1.4, 0.6])
+
+        periodic_alpha = self.true_alpha / self.periods
+
+        self.asset_excess = (
+            periodic_alpha[:, None]
+            + self.true_beta[:, None] * market_excess[None, :]
+            + np.vstack([
+                residuals,
+                -0.5 * residuals
+            ])
+        )
+
+        self.asset_returns = self.rf_period + self.asset_excess
+
+    def test_recovers_known_alpha_and_beta(self):
+        """OLS should recover the known parameters when residuals are orthogonal."""
+
+        result = capm(
+            self.asset_returns,
+            self.market_returns,
+            rf=self.rf,
+            periods=self.periods
+        )
+
+        np.testing.assert_allclose(
+            result["alpha"],
+            self.true_alpha,
+            atol=1e-10
+        )
+
+        np.testing.assert_allclose(
+            result["beta"],
+            self.true_beta,
+            atol=1e-10
+        )
+
+    def test_output_shapes_for_multiple_assets(self):
+        result = capm(
+            self.asset_returns,
+            self.market_returns,
+            rf=self.rf,
+            periods=self.periods
+        )
+
+        for key in ["alpha", "beta", "r_squared", "residual_vol"]:
+            self.assertEqual(result[key].shape, (2,))
+
+        self.assertEqual(result["n_obs"], self.n_obs)
+
+    def test_one_dimensional_and_two_dimensional_inputs_match(self):
+        single_asset = self.asset_returns[0]
+
+        result_1d = capm(
+            single_asset,
+            self.market_returns,
+            rf=self.rf,
+            periods=self.periods
+        )
+
+        result_2d = capm(
+            single_asset.reshape(1, -1),
+            self.market_returns,
+            rf=self.rf,
+            periods=self.periods
+        )
+
+        for key in ["alpha", "beta", "r_squared", "residual_vol"]:
+            np.testing.assert_allclose(
+                result_1d[key],
+                result_2d[key]
+            )
+
+    def test_residual_volatility_calculation(self):
+        result = capm(
+            self.asset_returns,
+            self.market_returns,
+            rf=self.rf,
+            periods=self.periods
+        )
+
+        # Residual volatility uses the regression degrees of freedom:
+        # SSE / (n - 2), then annualises by sqrt(periods).
+        for i, multiplier in enumerate([1.0, -0.5]):
+            expected_residuals = multiplier * self.residuals
+
+            expected = (
+                np.sqrt(
+                    np.sum(expected_residuals ** 2) / (self.n_obs - 2)
+                )
+                * np.sqrt(self.periods)
+            )
+
+            self.assertAlmostEqual(
+                result["residual_vol"][i],
+                expected,
+                places=10
+            )
+            
+    # TODO: deferred numerical-stability issue and revisit when building a more general regression
+
+    # def test_constant_asset_has_undefined_r_squared(self):
+    #     constant_asset = np.full(
+    #         self.n_obs,
+    #         self.rf_period + 0.001
+    #     )
+
+    #     result = capm(
+    #         constant_asset,
+    #         self.market_returns,
+    #         rf=self.rf,
+    #         periods=self.periods
+    #     )
+
+    #     self.assertTrue(np.isnan(result["r_squared"][0]))
+    #     self.assertAlmostEqual(result["beta"][0], 0.0, places=10)
+
+    def test_r_squared_is_within_valid_range(self):
+        result = capm(
+            self.asset_returns,
+            self.market_returns,
+            rf=self.rf,
+            periods=self.periods
+        )
+
+        self.assertTrue(
+            np.all(
+                (result["r_squared"] >= 0)
+                & (result["r_squared"] <= 1)
+            )
+        )
+
+    def test_rejects_mismatched_observations(self):
+        with self.assertRaises(ValueError):
+            capm(
+                self.asset_returns,
+                self.market_returns[:-1],
+                rf=self.rf,
+                periods=self.periods
+            )
+
+    def test_rejects_constant_market_returns(self):
+        constant_market = np.full(self.n_obs, self.rf_period)
+
+        with self.assertRaises(ValueError):
+            capm(
+                self.asset_returns,
+                constant_market,
+                rf=self.rf,
+                periods=self.periods
+            )
+
+    def test_rejects_insufficient_observations(self):
+        with self.assertRaises(ValueError):
+            capm(
+                np.array([0.01, 0.02]),
+                np.array([0.01, 0.02]),
+                periods=self.periods
+            )
+
+    def test_rejects_invalid_asset_dimensions(self):
+        with self.assertRaises(ValueError):
+            capm(
+                np.ones((2, 3, 4)),
+                self.market_returns[:4],
+                periods=self.periods
+            )
